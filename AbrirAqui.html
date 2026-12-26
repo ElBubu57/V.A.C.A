@@ -1,0 +1,849 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover" />
+  <title>5 Corazones</title>
+  <style>
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; user-select: none; -webkit-user-select: none; }
+    html, body { margin: 0; width: 100%; height: 100dvh; overflow: hidden; background: #070a16; font-family: system-ui, sans-serif; overscroll-behavior: none; }
+    #game { width: 100%; height: 100%; display: block; image-rendering: pixelated; touch-action: none; }
+    .hud { position: fixed; top: calc(10px + env(safe-area-inset-top)); left: calc(10px + env(safe-area-inset-left)); right: calc(10px + env(safe-area-inset-right)); display: flex; justify-content: space-between; align-items: center; gap: 8px; pointer-events: none; z-index: 5; }
+    .slots { display: flex; gap: 6px; pointer-events: auto; align-items: center; }
+    .slot { width: 38px; height: 38px; border-radius: 10px; border: 2px solid #3c4673; background: rgba(14,18,36,.88); display: grid; place-items: center; font-size: 17px; }
+    .slot.on { border-color: #fff; box-shadow: 0 0 12px rgba(255,111,165,.7); }
+    .slot.castle { border-color: #ffd166; opacity: .45; }
+    .slot.castle.on { opacity: 1; box-shadow: 0 0 14px rgba(255,209,102,.85); }
+    .btns { display: flex; gap: 6px; pointer-events: auto; }
+    .mini { border: 0; border-radius: 10px; min-height: 40px; padding: 8px 12px; background: rgba(24,30,58,.92); color: #fff; font-weight: 700; cursor: pointer; font-size: 13px; }
+    .mini:active { transform: scale(.95); }
+
+    .controls {
+      position: fixed;
+      bottom: calc(16px + env(safe-area-inset-bottom));
+      left: calc(16px + env(safe-area-inset-left));
+      right: calc(16px + env(safe-area-inset-right));
+      display: flex; justify-content: space-between; align-items: flex-end;
+      pointer-events: none; z-index: 5;
+    }
+    .pad { display: flex; gap: 14px; pointer-events: auto; }
+    .ctrl {
+      width: 84px; height: 84px; border-radius: 22px;
+      border: 2px solid rgba(255,255,255,.28);
+      background: rgba(18,23,46,.86); color: #fff;
+      font-size: 28px; font-weight: 800; touch-action: none;
+      box-shadow: 0 8px 20px rgba(0,0,0,.35);
+      transition: transform .08s ease, background .08s ease, border-color .08s ease;
+    }
+    .ctrl.active {
+      transform: scale(.93);
+      background: rgba(255,111,165,.32);
+      border-color: #ffd166;
+    }
+    .jump {
+      width: 116px; height: 88px; border-radius: 24px;
+      border: 2px solid rgba(255,255,255,.35);
+      background: linear-gradient(135deg, #ff6fa5, #e04882);
+      color: #fff; font-size: 16px; font-weight: 900; letter-spacing: .5px;
+      pointer-events: auto; touch-action: none;
+      box-shadow: 0 10px 24px rgba(255,111,165,.35);
+      transition: transform .08s ease, filter .08s ease;
+    }
+    .jump.active { transform: scale(.93); filter: brightness(1.15); }
+
+    #btnReadLetter, #btnPhotoFull {
+      position: fixed; left: 50%; bottom: calc(122px + env(safe-area-inset-bottom)); z-index: 10;
+      transform: translate(-50%, 14px) scale(.92);
+      opacity: 0; pointer-events: none;
+      border: 2px solid #ffd166; border-radius: 999px;
+      padding: 15px 28px; min-height: 52px;
+      color: #fff; font-size: 16px; font-weight: 800; letter-spacing: .3px;
+      box-shadow: 0 0 24px rgba(255,209,102,.6);
+      transition: opacity .22s ease, transform .22s ease;
+      cursor: pointer; touch-action: manipulation;
+    }
+    #btnReadLetter { background: linear-gradient(135deg, #ff6fa5, #b565ff); }
+    #btnPhotoFull { background: linear-gradient(135deg, #2b3a67, #4cc9f0); }
+    #btnReadLetter.show, #btnPhotoFull.show {
+      opacity: 1; pointer-events: auto;
+      animation: promptPulse 1.4s ease-in-out infinite;
+    }
+    @keyframes promptPulse {
+      0%, 100% { transform: translate(-50%, 0) scale(1); }
+      50% { transform: translate(-50%, -6px) scale(1.06); }
+    }
+
+    .letter-backdrop, .photo-backdrop {
+      position: fixed; inset: 0; z-index: 20; display: none; place-items: center;
+      background: rgba(5, 7, 18, .85); padding: calc(18px + env(safe-area-inset-top)) 18px calc(18px + env(safe-area-inset-bottom));
+    }
+    .letter-backdrop.open, .photo-backdrop.open { display: grid; animation: fadeIn .2s ease; }
+    @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+    .letter-card {
+      position: relative;
+      width: min(520px, 100%); max-height: 84dvh; overflow: auto; -webkit-overflow-scrolling: touch;
+      background: radial-gradient(circle at top, #fffdf8 0%, #fff3e2 70%, #fae3ec 100%);
+      color: #3a1f2d; border-radius: 22px;
+      border: 2px solid #f3b6c8;
+      outline: 3px dashed rgba(201, 59, 118, .35);
+      outline-offset: -10px;
+      padding: 28px 26px;
+      box-shadow: 0 24px 70px rgba(0,0,0,.65), 0 0 36px rgba(255, 111, 165, .25);
+      transform: translateY(16px) scale(.96);
+      animation: cardPop .26s ease forwards;
+      font-family: Georgia, "Times New Roman", serif;
+    }
+    @keyframes cardPop { to { transform: translateY(0) scale(1); } }
+    .letter-ribbon {
+      text-align: center; font-size: 13px; letter-spacing: 3px;
+      color: #d45d8a; margin-bottom: 6px; font-family: system-ui, sans-serif;
+    }
+    .letter-card h2 {
+      margin: 0 0 14px; font-size: 23px; text-align: center;
+      color: #b82962; font-style: italic;
+    }
+    .letter-card p {
+      margin: 0 0 14px; line-height: 1.72; font-size: 16px;
+      white-space: pre-line; text-align: left;
+    }
+    .letter-sign {
+      margin-top: 18px; padding-top: 12px;
+      border-top: 1px solid rgba(184, 41, 98, .22);
+      text-align: center; font-style: italic; color: #9c2254; font-weight: 700;
+    }
+    .letter-close {
+      display: block; margin: 18px auto 0;
+      border: 0; border-radius: 999px; padding: 12px 28px; min-height: 46px;
+      background: linear-gradient(135deg, #c93b76, #8f2d56);
+      color: #fff7e6; font-weight: 800; cursor: pointer; font-family: system-ui, sans-serif;
+    }
+
+    .photo-box {
+      position: relative; width: min(88vw, 640px); max-height: 84dvh;
+      display: grid; place-items: center; gap: 12px;
+      animation: cardPop .22s ease forwards;
+    }
+    .photo-frame {
+      width: 100%; max-height: 74dvh; overflow: hidden;
+      border: 5px solid #ffd166; background: #140f26;
+      box-shadow: 0 0 40px rgba(255,209,102,.35);
+      display: grid; place-items: center;
+    }
+    .photo-frame.shape-circle, .photo-frame.shape-oval { border-radius: 50%; aspect-ratio: 1 / 1; width: min(72vw, 440px); }
+    .photo-frame.shape-arch { border-radius: 260px 260px 16px 16px; }
+    .photo-frame.shape-diamond { transform: rotate(45deg) scale(.72); border-radius: 16px; aspect-ratio: 1 / 1; width: min(68vw, 420px); }
+    .photo-frame.shape-diamond img { transform: rotate(-45deg) scale(1.42); }
+    .photo-frame.shape-rect { border-radius: 18px; }
+    .photo-frame img { width: 100%; height: 100%; max-height: 74dvh; object-fit: cover; display: block; }
+    .photo-empty { padding: 48px 24px; color: #ff85b3; font-weight: 800; font-size: 18px; }
+    .photo-close {
+      border: 2px solid #ffd166; border-radius: 999px; padding: 12px 24px; min-height: 46px;
+      background: #181e3a; color: #fff; font-weight: 800; cursor: pointer;
+    }
+  </style>
+</head>
+<body>
+  <canvas id="game"></canvas>
+  <div class="hud">
+    <div class="slots" id="slots"></div>
+    <div class="btns">
+      <button class="mini" id="btnFotos">🖼 Fotos</button>
+      <button class="mini" id="btnMute">🔊</button>
+      <button class="mini" id="btnReset">↺</button>
+    </div>
+  </div>
+  <input type="file" id="fileFotos" accept="image/*" multiple hidden />
+
+  <button id="btnReadLetter">✉ Leer carta</button>
+  <button id="btnPhotoFull">⛶ Pantalla completa</button>
+
+  <div class="photo-backdrop" id="photoModal">
+    <div class="photo-box">
+      <div class="photo-frame shape-rect" id="photoFrameBox"></div>
+      <button class="photo-close" id="btnClosePhoto">Cerrar</button>
+    </div>
+  </div>
+
+  <div class="letter-backdrop" id="letterModal">
+    <div class="letter-card">
+      <div class="letter-ribbon">✦ ♥ ✦</div>
+      <h2>Para el amor de mi vida, V.A.C.A</h2>
+      <p>Como ya sabrás, yo no soy de hacer manualidades, pero esta vez quise hacerte una, a mi modo, y dejarte esta carta.
+
+Hay tantas cosas que quisiera decirte, pero muchas de ellas ya las sabés: lo mucho que te amo, lo feliz que soy a tu lado, y lo feliz y orgulloso que estoy de vos, de tus logros y de tus avances. Pensar que nos tomó tan solo tres semanas estar juntos, en pareja... Pienso en nuestro primer beso, algo tan repentino que ninguno de los dos se lo esperaba —ni yo sabía que iba a hacer eso—, y encima, después de besarte, encontrarnos a tu tía atrás nuestro. En ese momento me quería enterrar vivo, pero ahora lo recuerdo de forma divertida, lo pienso y me río. Luego, ese te amo tan sincero que me nació decirte ese día en la sede: desde ese instante supe que eras el amor de mi vida, porque lo nuestro no fue forzado, nadie se buscó, simplemente fue todo natural, sin prisa ni nada.
+
+Quiero que sepas que estoy muy orgulloso de vos, mi vida. Sinceramente, me duele mucho nuestro distanciamiento: necesito verte, necesito sentirte, tener contacto piel a piel. Y todo esto no es por obsesión hacia vos, sino porque mi cuerpo y mi mente se acostumbraron tanto a vos que, sinceramente, no sé qué hacer cuando no estás, no sé qué hacer cuando no hablo contigo; simplemente dejo de ser yo, porque sos vos la que me ilumina, la que me da fuerzas y aliento. Es tu amor lo que me ayuda a poder seguir en pie.
+
+Sé que vamos a pasar muchas dificultades, porque el amor no es fácil y no todo es color de rosas, pero tengo fe en que lo vamos a superar, y que ningún obstáculo nos va a impedir ser felices juntos. Te amo, mi amor, mi princesa y mi niña. Quiero que sepas que, pase lo que pase, vos siempre vas a ser el amor de mi vida: no eres competencia, no peleás con nadie, no sigo aferrado a nadie y no extraño a nadie, porque desde que llegaste a mi vida, siempre fuiste vos y seguirás siendo vos —mi gran amor, mi amor completo, la niña de mis ojos, mi media naranja, el amor de toda mi vida—.</p>
+      <p class="letter-sign">Te amo mucho, baby 💖
+De aquí hasta la luna 🌝, a pasitos de tortuga 👣🐢, ida y vuelta infinitamente. ✨</p>
+      <button class="letter-close" id="btnCloseLetter">Cerrar</button>
+    </div>
+  </div>
+
+  <div class="controls">
+    <div class="pad">
+      <button class="ctrl" id="left" aria-label="Izquierda">◀</button>
+      <button class="ctrl" id="right" aria-label="Derecha">▶</button>
+    </div>
+    <button class="jump" id="jump" aria-label="Saltar">SALTAR</button>
+  </div>
+
+<script>
+const HEARTS = [
+  { color: "#ff5c8a", x: 7,  y: 28 },
+  { color: "#ff3b30", x: 20, y: 17 },
+  { color: "#ffd166", x: 34, y: 10 },
+  { color: "#b565ff", x: 50, y: 19 },
+  { color: "#4cc9f0", x: 60, y: 8  }
+];
+
+const PHOTO_FILES = [
+  "fotos/4a610375-ff16-4d63-8737-8f127d40ea33.jpg",
+  "fotos/1d54ce25-f08a-40de-a098-d4e9f9147858.jpg",
+  "fotos/5ed22385-7d45-48c0-aef6-651527bf4d4e.jpg",
+  "fotos/1000143456.jpg",
+  "fotos/1000137615.jpg",
+  "fotos/1000137624.jpg",
+  "fotos/IMG_20260520_115854139_HDR.jpg"
+];
+
+const FRAMES = [
+  { x: 1.6,  y: 2.2, w: 3.6, h: 4.8, shape: "arch",    border: "#ffd166", focusY: 0.28 },
+  { x: 6.4,  y: 2.6, w: 3.6, h: 3.6, shape: "circle",  border: "#ff85b3", focusY: 0.26 },
+  { x: 11.4, y: 2.2, w: 3.8, h: 4.8, shape: "rect",    border: "#9bf6ff", focusY: 0.30 },
+  { x: 16.6, y: 2.4, w: 4.0, h: 4.4, shape: "diamond", border: "#ffd166", focusY: 0.32 },
+  { x: 22.0, y: 2.2, w: 3.6, h: 4.8, shape: "oval",    border: "#cdb4db", focusY: 0.28 },
+  { x: 27.0, y: 2.2, w: 3.6, h: 4.8, shape: "arch",    border: "#ff6fa5", focusY: 0.28 },
+  { x: 32.0, y: 2.5, w: 3.4, h: 4.4, shape: "rect",    border: "#ffe699", focusY: 0.30 }
+];
+
+const loadedPhotos = FRAMES.map(() => null);
+PHOTO_FILES.forEach((src, i) => {
+  const img = new Image();
+  img.onload = () => { loadedPhotos[i] = img; };
+  img.src = src;
+});
+
+document.getElementById("btnFotos").onclick = () => document.getElementById("fileFotos").click();
+document.getElementById("fileFotos").onchange = (e) => {
+  const files = Array.from(e.target.files || []).slice(0, FRAMES.length);
+  files.forEach((file, i) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const img = new Image();
+      img.onload = () => { loadedPhotos[i] = img; };
+      img.src = reader.result;
+    };
+    reader.readAsDataURL(file);
+  });
+};
+
+const TILE = 32, COLS = 64, ROWS = 34;
+const canvas = document.getElementById("game"), ctx = canvas.getContext("2d");
+const fxCanvas = document.createElement("canvas"), fxCtx = fxCanvas.getContext("2d");
+const SAVE_KEY = "hearts_5_castle_v17";
+
+let saved = JSON.parse(localStorage.getItem(SAVE_KEY) || "null") || { got: [], cp: { x: 2.5 * TILE, y: 29 * TILE } };
+
+const map = Array.from({ length: ROWS }, (_, r) => Array.from({ length: COLS }, (_, c) => {
+  if (r === ROWS - 1) return 1;
+  if (r === ROWS - 2 && c < COLS - 1) return 2;
+  if (c === 0 || c === COLS - 1 || r === 0) return 1;
+  return 0;
+}));
+
+const platforms = [
+  [5,29,5],[13,26,4],[19,22,4],[25,19,3],[32,15,5],[40,18,4],[47,23,5],[54,16,4],[58,11,4],
+  [12,20,3],[22,15,3],[37,11,3],[46,13,3],[53,27,4]
+];
+for (const [x,y,w] of platforms) for (let i=0;i<w;i++) map[y][x+i] = 2;
+
+const spikes = [
+  [11,31],[12,31],[17,31],[18,31],[24,31],[25,31],
+  [39,31],[40,31],[45,31],[46,31],[52,31],[53,31],[57,31]
+];
+for (const [x,y] of spikes) map[y][x] = 3;
+
+const springs = [[9,31],[28,31],[44,31],[56,31]];
+for (const [x,y] of springs) map[y][x] = 4;
+
+const fragileBlocks = [
+  { c: 18, r: 22, state: "ok", timer: 0 },
+  { c: 28, r: 19, state: "ok", timer: 0 },
+  { c: 38, r: 15, state: "ok", timer: 0 },
+  { c: 49, r: 13, state: "ok", timer: 0 },
+  { c: 56, r: 16, state: "ok", timer: 0 }
+];
+const fragileAt = (c, r) => fragileBlocks.find(b => b.c === c && b.r === r);
+
+const checkpoints = [[13,25],[32,14],[47,22],[58,10]];
+const trees = [3, 15, 27, 37, 44, 61];
+const benches = [6, 36, 49];
+const flowers = [4, 8, 14, 16, 22, 30, 35, 42, 48, 51, 59];
+
+const movPlats = [
+  { x: 29*TILE, y: 20*TILE, w: 68, h: 14, dx: 78, spd: 1.75, baseX: 29*TILE },
+  { x: 43*TILE, y: 16*TILE, w: 68, h: 14, dy: 72, spd: 1.65, baseY: 16*TILE },
+  { x: 15*TILE, y: 25*TILE, w: 64, h: 14, dx: 52, spd: 1.9, baseX: 15*TILE }
+];
+
+const IC = 38, IR = 18, I_FLOOR = (IR - 2) * TILE;
+const interiorPlats = [[4,13,6],[13,11,5],[20,9,6],[28,12,5]];
+const interiorPillars = [3, 11, 19, 27, 35];
+const interiorTorches = [5, 15, 25, 33];
+
+const pedestal = { x: (IC - 6) * TILE, y: I_FLOOR - 56, w: 44, h: 56 };
+
+const particles = [], rainHearts = [];
+let rainTimer = 0;
+
+function spawnBurst(x, y, color, count = 10) {
+  for (let i = 0; i < count; i++) {
+    const a = (Math.PI * 2 * i) / count + Math.random() * 0.5;
+    const sp = 60 + Math.random() * 140;
+    particles.push({ x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 50, life: 0.45 + Math.random() * 0.25, color });
+  }
+}
+
+const fireflies = Array.from({ length: 48 }, (_, i) => ({
+  x: (i * 97) % (COLS * TILE), y: (i * 61) % (ROWS * TILE), r: (i % 2) + 1.5, phase: i * 0.7
+}));
+
+const player = {
+  x: saved.cp.x, y: saved.cp.y, w: 20, h: 28,
+  vx: 0, vy: 0, jumps: 0, coyote: 0, buf: 0,
+  facing: 1, walk: 0, grounded: false,
+  squashX: 1, squashY: 1, dashCd: 0, dashTime: 0
+};
+
+const castle = {
+  x: 33 * TILE, groundY: (ROWS - 2) * TILE,
+  rise: 0, unlocked: false, crestShown: false, crestTimer: 0,
+  readyToEnter: false, entering: false, doorOpen: 0,
+  finished: false, loopTime: 0, fade: 0, inside: false, flyingHearts: []
+};
+
+const cam = { x: 0, y: 0, shake: 0 };
+const pointers = { left: new Set(), right: new Set() };
+let muted = false, audioCtx = null, tick = 0;
+let letterOpen = false, photoOpen = false, nearbyFrameIdx = -1;
+
+const btnReadLetter = document.getElementById("btnReadLetter");
+const btnPhotoFull = document.getElementById("btnPhotoFull");
+const letterModal = document.getElementById("letterModal");
+const photoModal = document.getElementById("photoModal");
+const photoFrameBox = document.getElementById("photoFrameBox");
+
+function openPhotoModal(idx) {
+  const f = FRAMES[idx];
+  const img = loadedPhotos[idx];
+  photoFrameBox.className = `photo-frame shape-${f.shape}`;
+  photoFrameBox.style.borderColor = f.border;
+  if (img) {
+    photoFrameBox.innerHTML = `<img src="${img.src}" alt="Foto ${idx + 1}" style="object-position: 50% ${Math.round((f.focusY ?? 0.3) * 100)}%;" />`;
+  } else {
+    photoFrameBox.innerHTML = `<div class="photo-empty">Foto ${idx + 1} no cargada</div>`;
+  }
+  photoOpen = true;
+  photoModal.classList.add("open");
+}
+
+function closePhotoModal() {
+  photoOpen = false;
+  photoModal.classList.remove("open");
+}
+
+btnPhotoFull.onclick = () => { if (nearbyFrameIdx >= 0) openPhotoModal(nearbyFrameIdx); };
+document.getElementById("btnClosePhoto").onclick = closePhotoModal;
+photoModal.onclick = (e) => { if (e.target === photoModal) closePhotoModal(); };
+
+btnReadLetter.onclick = () => { letterOpen = true; letterModal.classList.add("open"); };
+document.getElementById("btnCloseLetter").onclick = () => { letterOpen = false; letterModal.classList.remove("open"); };
+letterModal.onclick = (e) => { if (e.target === letterModal) { letterOpen = false; letterModal.classList.remove("open"); } };
+
+function resize() {
+  canvas.width = Math.max(1, window.innerWidth);
+  canvas.height = Math.max(1, window.innerHeight);
+}
+window.addEventListener("resize", resize);
+resize();
+
+function beep(freq = 520, dur = 0.09, type = "square") {
+  if (muted) return;
+  try {
+    audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+    const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+    o.type = type; o.frequency.value = freq; g.gain.value = 0.05;
+    o.connect(g); g.connect(audioCtx.destination); o.start(); o.stop(audioCtx.currentTime + dur);
+  } catch {}
+}
+
+function save() { localStorage.setItem(SAVE_KEY, JSON.stringify({ got: saved.got, cp: saved.cp })); }
+
+function renderSlots() {
+  const el = document.getElementById("slots"); el.innerHTML = "";
+  HEARTS.forEach((h, i) => {
+    const on = saved.got.includes(i);
+    const d = document.createElement("div");
+    d.className = "slot" + (on ? " on" : "");
+    d.style.color = on ? h.color : "#555";
+    d.textContent = on ? "♥" : "♡";
+    el.appendChild(d);
+  });
+  const cSlot = document.createElement("div");
+  cSlot.className = "slot castle" + (saved.got.length === 5 ? " on" : "");
+  cSlot.textContent = "🏰";
+  el.appendChild(cSlot);
+  if (saved.got.length === 5) castle.unlocked = true;
+}
+
+function resetCastleState() {
+  castle.rise = 0; castle.crestShown = false; castle.crestTimer = 0;
+  castle.readyToEnter = false; castle.entering = false; castle.doorOpen = 0;
+  castle.finished = false; castle.loopTime = 0; castle.fade = 0; castle.inside = false;
+  castle.flyingHearts = []; rainHearts.length = 0;
+  letterOpen = false; letterModal.classList.remove("open");
+  closePhotoModal();
+  btnReadLetter.classList.remove("show");
+  btnPhotoFull.classList.remove("show");
+}
+
+document.getElementById("btnMute").onclick = (e) => { muted = !muted; e.target.textContent = muted ? "🔇" : "🔊"; };
+document.getElementById("btnReset").onclick = () => {
+  localStorage.removeItem(SAVE_KEY);
+  saved = { got: [], cp: { x: 2.5 * TILE, y: 29 * TILE } };
+  player.x = saved.cp.x; player.y = saved.cp.y; player.vx = player.vy = 0;
+  fragileBlocks.forEach(b => { b.state = "ok"; b.timer = 0; });
+  castle.unlocked = false; resetCastleState(); renderSlots();
+};
+
+function bindHold(id, prop) {
+  const el = document.getElementById(id);
+  const set = pointers[prop];
+  const sync = () => el.classList.toggle("active", set.size > 0);
+  el.addEventListener("pointerdown", (e) => { e.preventDefault(); el.setPointerCapture?.(e.pointerId); set.add(e.pointerId); sync(); });
+  const release = (e) => { set.delete(e.pointerId); sync(); };
+  el.addEventListener("pointerup", release);
+  el.addEventListener("pointercancel", release);
+  el.addEventListener("lostpointercapture", () => { set.clear(); sync(); });
+}
+bindHold("left", "left"); bindHold("right", "right");
+
+let keyLeft = false, keyRight = false;
+const isLeft = () => keyLeft || pointers.left.size > 0;
+const isRight = () => keyRight || pointers.right.size > 0;
+
+function triggerJump() {
+  if (letterOpen || photoOpen) return;
+  player.buf = 0.14;
+  if (player.dashCd <= 0 && !player.grounded && player.jumps >= 2 && player.dashTime <= 0) {
+    player.dashTime = 0.14; player.dashCd = 0.65;
+    player.vy = -40; player.vx = player.facing * 470;
+    spawnBurst(player.x + player.w / 2, player.y + player.h / 2, "#ff9ebb", 8);
+    beep(1040, 0.08, "triangle");
+  }
+}
+const jumpBtn = document.getElementById("jump");
+jumpBtn.addEventListener("pointerdown", (e) => { e.preventDefault(); jumpBtn.setPointerCapture?.(e.pointerId); jumpBtn.classList.add("active"); triggerJump(); });
+const endJump = () => jumpBtn.classList.remove("active");
+jumpBtn.addEventListener("pointerup", endJump);
+jumpBtn.addEventListener("pointercancel", endJump);
+jumpBtn.addEventListener("lostpointercapture", endJump);
+
+window.addEventListener("keydown", (e) => {
+  if (photoOpen) { if (e.key === "Escape" || e.key === "f" || e.key === "F") closePhotoModal(); return; }
+  if (letterOpen) { if (e.key === "Escape") { letterOpen = false; letterModal.classList.remove("open"); } return; }
+  if (e.key === "ArrowLeft" || e.key === "a") keyLeft = true;
+  if (e.key === "ArrowRight" || e.key === "d") keyRight = true;
+  if (e.key === " " || e.key === "ArrowUp" || e.key === "w") triggerJump();
+  if ((e.key === "f" || e.key === "F") && nearbyFrameIdx >= 0) openPhotoModal(nearbyFrameIdx);
+  if ((e.key === "e" || e.key === "Enter") && btnReadLetter.classList.contains("show")) btnReadLetter.click();
+});
+window.addEventListener("keyup", (e) => {
+  if (e.key === "ArrowLeft" || e.key === "a") keyLeft = false;
+  if (e.key === "ArrowRight" || e.key === "d") keyRight = false;
+});
+
+function solidAt(px, py) {
+  if (castle.inside) {
+    const c = Math.floor(px / TILE), r = Math.floor(py / TILE);
+    if (c <= 0 || c >= IC - 1 || r <= 0 || r >= IR - 2) return true;
+    for (const [x, y, w] of interiorPlats) if (r === y && c >= x && c < x + w) return true;
+    return false;
+  }
+  const c = Math.floor(px / TILE), r = Math.floor(py / TILE);
+  if (r < 0 || r >= ROWS || c < 0 || c >= COLS) return true;
+  const t = map[r][c];
+  if (t === 1 || t === 2) return true;
+  const fb = fragileAt(c, r);
+  return fb ? fb.state !== "broken" : false;
+}
+
+function respawn() {
+  if (castle.entering || castle.finished || castle.inside) return;
+  beep(180, 0.18); cam.shake = 10;
+  spawnBurst(player.x + player.w / 2, player.y + player.h / 2, "#ff6fa5", 14);
+  player.x = saved.cp.x; player.y = saved.cp.y; player.vx = player.vy = 0; player.dashTime = 0;
+}
+
+function startCastleEntry() {
+  if (!castle.readyToEnter || castle.entering || castle.finished || castle.inside) return;
+  castle.entering = true; pointers.left.clear(); pointers.right.clear(); keyLeft = keyRight = false; player.vx = player.vy = 0;
+  castle.flyingHearts = HEARTS.map((h, i) => ({ color: h.color, x: castle.x - 18 + i * 15, y: castle.groundY - 64, done: false }));
+  beep(660, 0.16, "triangle");
+}
+
+function update(dt) {
+  tick += dt;
+  cam.shake = Math.max(0, cam.shake - dt * 30);
+  player.squashX += (1 - player.squashX) * 0.22;
+  player.squashY += (1 - player.squashY) * 0.22;
+  player.dashCd = Math.max(0, player.dashCd - dt);
+
+  if (castle.unlocked && castle.rise < 1) {
+    castle.rise = Math.min(1, castle.rise + dt * 0.45);
+    if (Math.random() < 0.6) { spawnBurst(castle.x + 16 + (Math.random() - 0.5) * 90, castle.groundY, "#ffd166", 2); cam.shake = Math.max(cam.shake, 2.2); }
+  } else if (castle.unlocked && castle.rise >= 1 && !castle.crestShown) {
+    castle.crestTimer += dt;
+    if (castle.crestTimer >= 0.45) {
+      castle.crestShown = true; castle.readyToEnter = true;
+      spawnBurst(castle.x + 16, castle.groundY - 64, "#fff3c4", 24); beep(880, 0.2, "triangle");
+    }
+  }
+
+  if (castle.entering) {
+    const doorX = castle.x + 16, doorY = castle.groundY - 30;
+    castle.doorOpen = Math.min(1, castle.doorOpen + dt * 1.5);
+    let allIn = true;
+    for (const fh of castle.flyingHearts) {
+      if (fh.done) continue; allIn = false;
+      fh.x += (doorX - fh.x) * Math.min(1, dt * 7); fh.y += (doorY - fh.y) * Math.min(1, dt * 7);
+      if (Math.hypot(doorX - fh.x, doorY - fh.y) < 12) { fh.done = true; spawnBurst(doorX, doorY, fh.color, 10); }
+    }
+    player.x += (doorX - player.w / 2 - player.x) * Math.min(1, dt * 4.5);
+    player.y += (doorY - player.h / 2 - player.y) * Math.min(1, dt * 4.5);
+    if (allIn) { castle.entering = false; castle.finished = true; castle.loopTime = 0; spawnBurst(doorX, doorY, "#fff3c4", 32); beep(988, 0.25, "triangle"); }
+  }
+
+  if (castle.finished && !castle.inside) {
+    castle.loopTime += dt;
+    const cycle = (castle.loopTime % 1.4) / 1.4;
+    const targetOpen = cycle < 0.35 ? 1 : (cycle < 0.78 ? 1 - (cycle - 0.35) / 0.43 : 0);
+    castle.doorOpen += (targetOpen - castle.doorOpen) * Math.min(1, dt * 7);
+    const cTargetX = castle.x + 16 - canvas.width / 2, cTargetY = castle.groundY - 70 - canvas.height / 2;
+    cam.x += (cTargetX - cam.x) * Math.min(1, dt * 3); cam.y += (cTargetY - cam.y) * Math.min(1, dt * 3);
+    cam.x = Math.max(0, Math.min(Math.max(0, COLS * TILE - canvas.width), cam.x));
+    cam.y = Math.max(0, Math.min(Math.max(0, ROWS * TILE - canvas.height), cam.y));
+    rainTimer -= dt;
+    if (rainTimer <= 0) {
+      rainTimer = 0.07; const h = HEARTS[Math.floor(Math.random() * HEARTS.length)];
+      rainHearts.push({ x: cam.x + Math.random() * canvas.width, y: cam.y - 24, vy: 75 + Math.random() * 80, sway: Math.random() * Math.PI * 2, size: 16 + Math.random() * 14, color: h.color, alpha: 0.9 });
+    }
+    if (castle.loopTime > 1.7) {
+      castle.fade = Math.min(1, castle.fade + dt * 1.35);
+      if (castle.fade >= 1) { castle.inside = true; rainHearts.length = 0; player.x = 2.5 * TILE; player.y = I_FLOOR - player.h; player.vx = player.vy = 0; cam.x = cam.y = 0; }
+    }
+  } else if (castle.inside && castle.fade > 0) castle.fade = Math.max(0, castle.fade - dt * 1.4);
+
+  for (let i = rainHearts.length - 1; i >= 0; i--) {
+    const rh = rainHearts[i]; rh.y += rh.vy * dt; rh.sway += dt * 2.8; rh.x += Math.sin(rh.sway) * 30 * dt;
+    if (rh.y > cam.y + canvas.height + 30) rainHearts.splice(i, 1);
+  }
+  for (const b of fragileBlocks) {
+    if (b.state === "shake") { b.timer -= dt; if (b.timer <= 0) { b.state = "broken"; b.timer = 2.6; } }
+    else if (b.state === "broken") { b.timer -= dt; if (b.timer <= 0) b.state = "ok"; }
+  }
+
+  if (!letterOpen && !photoOpen && !castle.entering && (!castle.finished || castle.inside)) {
+    const dir = (isRight() ? 1 : 0) - (isLeft() ? 1 : 0);
+    const maxSpd = 250, accel = player.grounded ? 2200 : 1350, friction = player.grounded ? 1900 : 340;
+    if (player.dashTime > 0) player.dashTime -= dt;
+    else if (dir !== 0) { player.vx = Math.sign(dir) * Math.min(maxSpd, Math.abs(player.vx) + accel * dt); player.facing = dir; player.walk += dt * 12; }
+    else { const drop = friction * dt; player.vx = Math.abs(player.vx) <= drop ? 0 : player.vx - Math.sign(player.vx) * drop; player.walk = 0; }
+    if (player.dashTime <= 0) player.vy = Math.min(590, player.vy + 980 * dt);
+    player.coyote = Math.max(0, player.coyote - dt); player.buf = Math.max(0, player.buf - dt);
+    if (player.buf > 0 && (player.coyote > 0 || player.jumps < 2)) {
+      player.vy = -425; player.jumps++; player.buf = 0; player.coyote = 0; player.grounded = false;
+      player.squashX = 0.8; player.squashY = 1.24; beep(580 + player.jumps * 140, 0.07);
+    }
+    player.x += player.vx * dt;
+    if (solidAt(player.x, player.y) || solidAt(player.x + player.w, player.y) || solidAt(player.x, player.y + player.h - 2) || solidAt(player.x + player.w, player.y + player.h - 2)) { player.x -= player.vx * dt; player.vx = 0; }
+    const prevY = player.y; player.y += player.vy * dt; player.grounded = false;
+    if (player.vy >= 0 && (solidAt(player.x + 2, player.y + player.h) || solidAt(player.x + player.w - 2, player.y + player.h))) { player.y = Math.floor((player.y + player.h) / TILE) * TILE - player.h; player.vy = 0; player.grounded = true; }
+    else if (player.vy < 0 && (solidAt(player.x + 2, player.y) || solidAt(player.x + player.w - 2, player.y))) { player.y = (Math.floor(player.y / TILE) + 1) * TILE; player.vy = 0; }
+    if (!castle.inside) {
+      for (const p of movPlats) {
+        const oldX = p.x, oldY = p.y;
+        if (p.dx) p.x = p.baseX + Math.sin(tick * p.spd) * p.dx;
+        if (p.dy) p.y = p.baseY + Math.sin(tick * p.spd) * p.dy;
+        if (player.vy >= 0 && player.x + player.w > p.x && player.x < p.x + p.w && prevY + player.h <= oldY + 10 && player.y + player.h >= p.y) { player.y = p.y - player.h; player.x += p.x - oldX; player.vy = 0; player.grounded = true; }
+      }
+    }
+    if (player.grounded) { player.coyote = 0.1; player.jumps = 0; }
+    if (!castle.inside) {
+      const cx = Math.floor((player.x + player.w / 2) / TILE), cy = Math.floor((player.y + player.h / 2) / TILE);
+      const footTile = map[Math.floor((player.y + player.h) / TILE)]?.[cx];
+      if (footTile === 4 || map[cy]?.[cx] === 4) { player.vy = -585; player.jumps = 1; beep(840, 0.1); }
+      if (map[cy]?.[cx] === 3 || footTile === 3 || player.y > ROWS * TILE) respawn();
+      HEARTS.forEach((h, i) => {
+        if (saved.got.includes(i)) return;
+        if (Math.hypot(player.x + player.w / 2 - (h.x * TILE + 16), player.y + player.h / 2 - (h.y * TILE + 16)) < 26) { saved.got.push(i); save(); renderSlots(); beep(920, 0.16); spawnBurst(h.x * TILE + 16, h.y * TILE + 16, h.color, 16); }
+      });
+      if (castle.readyToEnter) {
+        const doorX = castle.x + 16, doorY = castle.groundY - 26;
+        if (Math.hypot(player.x + player.w / 2 - doorX, player.y + player.h / 2 - doorY) < 42) startCastleEntry();
+      }
+    }
+    const worldW = castle.inside ? IC * TILE : COLS * TILE, worldH = castle.inside ? IR * TILE : ROWS * TILE;
+    cam.x += (player.x - canvas.width / 2 + player.w / 2 - cam.x) * 0.12;
+    cam.y += (player.y - canvas.height / 2 + player.h / 2 - cam.y) * 0.12;
+    cam.x = Math.max(0, Math.min(Math.max(0, worldW - canvas.width), cam.x));
+    cam.y = Math.max(0, Math.min(Math.max(0, worldH - canvas.height), cam.y));
+  }
+
+  nearbyFrameIdx = -1;
+  if (castle.inside && !letterOpen && !photoOpen) {
+    const px = player.x + player.w / 2, py = player.y + player.h / 2;
+    const distLetter = Math.hypot(px - (pedestal.x + pedestal.w / 2), py - (pedestal.y - 16));
+    const showLetter = distLetter < 76;
+    btnReadLetter.classList.toggle("show", showLetter);
+
+    if (!showLetter) {
+      let bestDist = 115;
+      FRAMES.forEach((f, i) => {
+        const cx = (f.x + f.w / 2) * TILE;
+        const cy = (f.y + f.h) * TILE;
+        const d = Math.hypot(px - cx, py - cy);
+        if (d < bestDist) { bestDist = d; nearbyFrameIdx = i; }
+      });
+    }
+    btnPhotoFull.classList.toggle("show", nearbyFrameIdx >= 0);
+  } else {
+    btnReadLetter.classList.remove("show");
+    btnPhotoFull.classList.remove("show");
+  }
+
+  for (let i = particles.length - 1; i >= 0; i--) { const pt = particles[i]; pt.x += pt.vx * dt; pt.y += pt.vy * dt; pt.vy += 340 * dt; pt.life -= dt; if (pt.life <= 0) particles.splice(i, 1); }
+}
+
+function traceFrameShape(ctx, x, y, w, h, shape) {
+  ctx.beginPath();
+  if (shape === "circle") {
+    ctx.arc(x + w / 2, y + h / 2, Math.min(w, h) / 2, 0, Math.PI * 2);
+  } else if (shape === "oval") {
+    ctx.ellipse(x + w / 2, y + h / 2, w / 2, h / 2, 0, 0, Math.PI * 2);
+  } else if (shape === "diamond") {
+    ctx.moveTo(x + w / 2, y);
+    ctx.lineTo(x + w, y + h / 2);
+    ctx.lineTo(x + w / 2, y + h);
+    ctx.lineTo(x, y + h / 2);
+    ctx.closePath();
+  } else if (shape === "arch") {
+    const r = w / 2;
+    ctx.moveTo(x, y + h);
+    ctx.lineTo(x, y + r);
+    ctx.arc(x + r, y + r, r, Math.PI, 0);
+    ctx.lineTo(x + w, y + h);
+    ctx.closePath();
+  } else {
+    ctx.roundRect ? ctx.roundRect(x, y, w, h, 10) : ctx.rect(x, y, w, h);
+  }
+}
+
+function drawFrames() {
+  FRAMES.forEach((f, i) => {
+    const x = f.x * TILE, y = f.y * TILE, w = f.w * TILE, h = f.h * TILE;
+    const isNear = i === nearbyFrameIdx;
+    ctx.save();
+    traceFrameShape(ctx, x - 6, y - 6, w + 12, h + 12, f.shape);
+    ctx.fillStyle = isNear ? "#fff3c4" : f.border;
+    ctx.fill();
+
+    traceFrameShape(ctx, x, y, w, h, f.shape);
+    ctx.clip();
+
+    const img = loadedPhotos[i];
+    if (img) {
+      const scale = Math.max(w / img.width, h / img.height);
+      const dw = img.width * scale, dh = img.height * scale;
+      const dx = x + (w - dw) / 2;
+      const dy = Math.min(y, Math.max(y + h - dh, y + h * (f.focusY ?? 0.3) - dh * (f.focusY ?? 0.3)));
+      ctx.drawImage(img, dx, dy, dw, dh);
+    } else {
+      ctx.fillStyle = "#1c1330";
+      ctx.fillRect(x, y, w, h);
+      ctx.fillStyle = "#ff85b3";
+      ctx.font = "bold 14px system-ui";
+      ctx.textAlign = "center";
+      ctx.fillText(`Foto ${i + 1}`, x + w / 2, y + h / 2);
+    }
+    ctx.restore();
+  });
+}
+
+function drawPedestalAndLetter() {
+  const { x, y, w, h } = pedestal;
+  ctx.fillStyle = "#3a2c54";
+  ctx.fillRect(x + 6, y + 12, w - 12, h - 12);
+  ctx.fillStyle = "#ffd166";
+  ctx.fillRect(x, y + 6, w, 10);
+  ctx.fillRect(x - 4, y + h - 8, w + 8, 8);
+
+  const floatY = y - 34 + Math.sin(tick * 3.6) * 7;
+  const tilt = Math.sin(tick * 2.4) * 0.08;
+  ctx.save();
+  ctx.translate(x + w / 2, floatY);
+  ctx.rotate(tilt);
+
+  ctx.shadowColor = "rgba(255, 209, 102, 0.85)";
+  ctx.shadowBlur = 18;
+  ctx.fillStyle = "#fff7e6";
+  ctx.fillRect(-18, -12, 36, 24);
+  ctx.shadowBlur = 0;
+
+  ctx.strokeStyle = "#ffd166";
+  ctx.lineWidth = 2;
+  ctx.strokeRect(-18, -12, 36, 24);
+
+  ctx.beginPath();
+  ctx.moveTo(-18, -12);
+  ctx.lineTo(0, 3);
+  ctx.lineTo(18, -12);
+  ctx.stroke();
+
+  ctx.fillStyle = "#ff4d6d";
+  ctx.beginPath();
+  ctx.arc(0, 2, 4.5, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+}
+
+function drawGirl() {
+  const f = player.facing, bob = Math.sin(player.walk) * 2;
+  ctx.save(); ctx.translate(Math.round(player.x + player.w / 2), Math.round(player.y + player.h)); ctx.scale(player.squashX, player.squashY);
+  const x = -player.w / 2, y = -player.h;
+  ctx.fillStyle = "#5c3424"; ctx.fillRect(x + 2, y + 1, 16, 12); ctx.fillRect(f > 0 ? x + 1 : x + 13, y + 6, 6, 13);
+  ctx.fillStyle = "#ffd6c2"; ctx.fillRect(x + 4, y + 3, 12, 9);
+  ctx.fillStyle = "#191c2e"; ctx.fillRect(x + (f > 0 ? 11 : 5), y + 6, 2, 3);
+  ctx.fillStyle = "#ff6fa5"; ctx.fillRect(x + 3, y + 12, 14, 9);
+  ctx.fillStyle = "#2b3a67"; ctx.fillRect(x + 4, y + 20, 12, 3);
+  ctx.fillStyle = "#ffd6c2"; ctx.fillRect(x + 5, y + 23 + (bob > 0 ? 1 : 0), 4, 4); ctx.fillRect(x + 11, y + 23 + (bob < 0 ? 1 : 0), 4, 4);
+  ctx.fillStyle = "#ff9ebb"; ctx.fillRect(x + 5, y + 26 + (bob > 0 ? 1 : 0), 4, 2); ctx.fillRect(x + 11, y + 26 + (bob < 0 ? 1 : 0), 4, 2);
+  ctx.restore();
+}
+
+function drawCastle() {
+  if (!castle.unlocked && castle.rise <= 0) return;
+  const hTotal = 164, curH = hTotal * (castle.rise * castle.rise * (3 - 2 * castle.rise));
+  const x = castle.x - 42, y = castle.groundY - curH;
+  ctx.save(); ctx.beginPath(); ctx.rect(x - 16, castle.groundY - hTotal - 24, 148, hTotal + 26); ctx.clip();
+  ctx.fillStyle = "#3a3f66"; ctx.fillRect(x + 14, y + 34, 88, hTotal);
+  ctx.fillStyle = "#4b5280"; ctx.fillRect(x, y + 14, 28, hTotal); ctx.fillRect(x + 88, y + 14, 28, hTotal);
+  ctx.fillStyle = "#ff6fa5";
+  ctx.beginPath(); ctx.moveTo(x - 4, y + 16); ctx.lineTo(x + 14, y - 16); ctx.lineTo(x + 32, y + 16); ctx.fill();
+  ctx.beginPath(); ctx.moveTo(x + 84, y + 16); ctx.lineTo(x + 102, y - 16); ctx.lineTo(x + 120, y + 16); ctx.fill();
+  const doorW = 30, doorH = 46, dx = x + 43, dy = castle.groundY - doorH;
+  ctx.fillStyle = "#191326"; ctx.fillRect(dx, dy, doorW, doorH);
+  const openShift = castle.doorOpen * 12;
+  ctx.fillStyle = "#ffd166"; ctx.fillRect(dx - openShift, dy, doorW / 2, doorH); ctx.fillRect(dx + doorW / 2 + openShift, dy, doorW / 2, doorH);
+  if (castle.crestShown && !castle.entering && !castle.finished) {
+    HEARTS.forEach((h, i) => { ctx.fillStyle = h.color; ctx.font = "15px sans-serif"; ctx.fillText("♥", x + 22 + i * 15, castle.groundY - 64); });
+  }
+  ctx.restore();
+}
+
+function drawShaderPass() {
+  const fw = Math.max(1, Math.floor(canvas.width * 0.5)), fh = Math.max(1, Math.floor(canvas.height * 0.5));
+  fxCanvas.width = fw; fxCanvas.height = fh; fxCtx.clearRect(0, 0, fw, fh);
+  const vig = fxCtx.createRadialGradient(fw * 0.5, fh * 0.48, fw * 0.18, fw * 0.5, fh * 0.5, fw * 0.72);
+  vig.addColorStop(0, "rgba(18,26,64,0.03)"); vig.addColorStop(1, "rgba(3,5,14,0.58)");
+  fxCtx.fillStyle = vig; fxCtx.fillRect(0, 0, fw, fh);
+  fxCtx.globalCompositeOperation = "lighter";
+  const addLight = (wx, wy, radius, color, alpha = 0.24) => {
+    const sx = (wx - cam.x) * 0.5, sy = (wy - cam.y) * 0.5, r = radius * 0.5;
+    const g = fxCtx.createRadialGradient(sx, sy, 1, sx, sy, r);
+    g.addColorStop(0, color); g.addColorStop(1, "rgba(0,0,0,0)");
+    fxCtx.globalAlpha = alpha; fxCtx.fillStyle = g; fxCtx.beginPath(); fxCtx.arc(sx, sy, r, 0, Math.PI * 2); fxCtx.fill();
+  };
+  addLight(player.x + player.w / 2, player.y + player.h / 2, 130, "#ff8ab8", 0.24);
+  if (castle.inside) {
+    for (const tx of interiorTorches) addLight(tx * TILE + 16, 7 * TILE, 150, "#ffbe55", 0.26);
+    addLight(pedestal.x + pedestal.w / 2, pedestal.y - 24, 170, "#ffd166", 0.30);
+  } else {
+    for (const [x, y] of checkpoints) addLight(x * TILE + 16, y * TILE - 12, 110, "#ffe699", 0.18);
+    HEARTS.forEach((h, i) => { if (!saved.got.includes(i)) addLight(h.x * TILE + 16, h.y * TILE + 16, 95, h.color, 0.28); });
+    if (castle.unlocked) addLight(castle.x + 16, castle.groundY - 50, 300, "#ffd166", 0.34);
+  }
+  fxCtx.globalAlpha = 1; fxCtx.globalCompositeOperation = "source-over";
+  ctx.drawImage(fxCanvas, 0, 0, canvas.width, canvas.height);
+}
+
+function draw() {
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  const sx = (Math.random() - 0.5) * cam.shake, sy = (Math.random() - 0.5) * cam.shake;
+
+  if (castle.inside) {
+    const bg = ctx.createLinearGradient(0, 0, 0, canvas.height);
+    bg.addColorStop(0, "#140f26"); bg.addColorStop(0.6, "#26193b"); bg.addColorStop(1, "#120d1f");
+    ctx.fillStyle = bg; ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.save(); ctx.translate(-Math.round(cam.x + sx), -Math.round(cam.y + sy));
+    for (const px of interiorPillars) { ctx.fillStyle = "#4d3d6e"; ctx.fillRect(px * TILE, TILE, 22, I_FLOOR - TILE); ctx.fillStyle = "#6c5994"; ctx.fillRect(px * TILE - 3, TILE, 28, 12); }
+    drawFrames();
+    drawPedestalAndLetter();
+    for (const tx of interiorTorches) { const x = tx * TILE + 8, y = 7 * TILE; ctx.fillStyle = "#6b4423"; ctx.fillRect(x + 4, y + 6, 8, 16); ctx.fillStyle = "#ffbe55"; ctx.beginPath(); ctx.arc(x + 8, y + 2 + Math.sin(tick * 12 + tx) * 1.2, 7, 0, Math.PI * 2); ctx.fill(); }
+    for (let r = 0; r < IR; r++) for (let c = 0; c < IC; c++) if (c === 0 || c === IC - 1 || r === 0 || r >= IR - 2) { ctx.fillStyle = r >= IR - 2 ? "#4a3869" : "#221836"; ctx.fillRect(c * TILE, r * TILE, TILE, TILE); if (r === IR - 2) { ctx.fillStyle = "#ff6fa5"; ctx.fillRect(c * TILE, r * TILE, TILE, 5); } }
+    for (const [x, y, w] of interiorPlats) { ctx.fillStyle = "#6a4c93"; ctx.fillRect(x * TILE, y * TILE, w * TILE, 14); ctx.fillStyle = "#ffd166"; ctx.fillRect(x * TILE, y * TILE, w * TILE, 4); }
+    drawGirl(); ctx.restore();
+    drawShaderPass();
+  } else {
+    const sky = ctx.createLinearGradient(0, 0, 0, canvas.height);
+    sky.addColorStop(0, "#070b1d"); sky.addColorStop(0.62, "#19234a"); sky.addColorStop(1, "#2f244f");
+    ctx.fillStyle = sky; ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.fillStyle = "#fff3c4"; ctx.beginPath(); ctx.arc(canvas.width - 110, 95, 28, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = "#dbe4ff";
+    for (let i = 0; i < 70; i++) ctx.fillRect(((i * 197 - cam.x * 0.2) % canvas.width + canvas.width) % canvas.width, (i * 89) % (canvas.height * 0.65), (i % 3 === 0) ? 3 : 2, (i % 3 === 0) ? 3 : 2);
+    ctx.fillStyle = "#121a36";
+    for (let i = -1; i < 8; i++) { const mx = i * 260 - (cam.x * 0.35) % 260; ctx.beginPath(); ctx.moveTo(mx, canvas.height); ctx.lineTo(mx + 130, canvas.height - 230); ctx.lineTo(mx + 260, canvas.height); ctx.fill(); }
+
+    ctx.save(); ctx.translate(-Math.round(cam.x + sx), -Math.round(cam.y + sy));
+    for (const tx of trees) { const x = tx * TILE, y = (ROWS - 2) * TILE; ctx.fillStyle = "#4b3228"; ctx.fillRect(x + 12, y - 48, 8, 48); ctx.fillStyle = "#1f5c52"; ctx.beginPath(); ctx.arc(x + 16, y - 58, 24, 0, Math.PI * 2); ctx.fill(); ctx.fillStyle = "#2d7d6f"; ctx.beginPath(); ctx.arc(x + 10, y - 50, 16, 0, Math.PI * 2); ctx.fill(); }
+    for (const bx of benches) { const x = bx * TILE, y = (ROWS - 2) * TILE; ctx.fillStyle = "#7a4e36"; ctx.fillRect(x, y - 14, 34, 6); ctx.fillRect(x + 4, y - 8, 4, 8); ctx.fillRect(x + 26, y - 8, 4, 8); }
+    const fCols = ["#ff7aa2", "#ffd166", "#9bf6ff", "#cdb4db"];
+    flowers.forEach((fx, i) => { const x = fx * TILE + 12, y = (ROWS - 2) * TILE - 4; ctx.fillStyle = "#48d1a0"; ctx.fillRect(x + 2, y - 3, 2, 7); ctx.fillStyle = fCols[i % fCols.length]; ctx.fillRect(x, y - 6, 6, 5); });
+    for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) {
+      const t = map[r][c], x = c * TILE, y = r * TILE;
+      if (t === 1) { ctx.fillStyle = "#20253d"; ctx.fillRect(x, y, TILE, TILE); ctx.fillStyle = "#2b3252"; ctx.fillRect(x+4, y+6, 6, 4); }
+      else if (t === 2) { ctx.fillStyle = "#39426b"; ctx.fillRect(x, y, TILE, TILE); ctx.fillStyle = "#48d1a0"; ctx.fillRect(x, y, TILE, 7); }
+      else if (t === 3) { ctx.fillStyle = "#ff4d6d"; ctx.beginPath(); ctx.moveTo(x+4,y+TILE); ctx.lineTo(x+16,y+10); ctx.lineTo(x+28,y+TILE); ctx.fill(); }
+      else if (t === 4) { ctx.fillStyle = "#ffd166"; ctx.fillRect(x+4, y+20, 24, 12); }
+    }
+    for (const b of fragileBlocks) if (b.state !== "broken") { const jx = b.state === "shake" ? (Math.random() - 0.5) * 6 : 0; ctx.fillStyle = "#9aa7bf"; ctx.fillRect(b.c * TILE + jx, b.r * TILE, TILE, 14); }
+    for (const [x, y] of checkpoints) { ctx.fillStyle = "#f4a261"; ctx.fillRect(x*TILE+14, y*TILE-10, 4, 42); ctx.fillStyle = "#ffe699"; ctx.fillRect(x*TILE+11, y*TILE-16, 10, 8); }
+    for (const p of movPlats) { ctx.fillStyle = "#6c8cff"; ctx.fillRect(p.x, p.y, p.w, p.h); ctx.fillStyle = "#b8c8ff"; ctx.fillRect(p.x, p.y, p.w, 4); }
+    drawCastle();
+    for (const pt of fireflies) { ctx.fillStyle = "rgba(255,214,165,0.72)"; ctx.beginPath(); ctx.arc(pt.x, pt.y + Math.sin(tick * 1.8 + pt.phase) * 10, pt.r, 0, Math.PI * 2); ctx.fill(); }
+    for (const pt of particles) { ctx.globalAlpha = Math.max(0, pt.life * 1.5); ctx.fillStyle = pt.color; ctx.fillRect(pt.x - 2, pt.y - 2, 5, 5); }
+    ctx.globalAlpha = 1;
+    HEARTS.forEach((h, i) => { if (!saved.got.includes(i)) { ctx.fillStyle = h.color; ctx.font = "24px sans-serif"; ctx.fillText("♥", h.x * TILE + 4, h.y * TILE + 24 + Math.sin(tick * 4 + i) * 4); } });
+    for (const fh of castle.flyingHearts) if (!fh.done) { ctx.fillStyle = fh.color; ctx.font = "26px sans-serif"; ctx.fillText("♥", fh.x, fh.y); }
+    for (const rh of rainHearts) { ctx.globalAlpha = rh.alpha; ctx.fillStyle = rh.color; ctx.font = `${Math.round(rh.size)}px sans-serif`; ctx.fillText("♥", rh.x, rh.y); }
+    ctx.globalAlpha = 1;
+    drawGirl(); ctx.restore();
+    drawShaderPass();
+
+    const mw = 132, mh = 72, mx = canvas.width - mw - 12, my = 56;
+    ctx.fillStyle = "rgba(10,13,26,.78)"; ctx.fillRect(mx, my, mw, mh);
+    HEARTS.forEach((h, i) => { if (!saved.got.includes(i)) { ctx.fillStyle = h.color; ctx.fillRect(mx + (h.x / COLS) * mw, my + (h.y / ROWS) * mh, 4, 4); } });
+    if (castle.unlocked) { ctx.fillStyle = "#ffd166"; ctx.fillRect(mx + (castle.x / (COLS * TILE)) * mw, my + (castle.groundY / (ROWS * TILE)) * mh - 4, 6, 6); }
+    ctx.fillStyle = "#ff6fa5"; ctx.fillRect(mx + (player.x / (COLS * TILE)) * mw, my + (player.y / (ROWS * TILE)) * mh, 4, 4);
+  }
+  if (castle.fade > 0) { ctx.fillStyle = `rgba(7,10,22,${castle.fade})`; ctx.fillRect(0, 0, canvas.width, canvas.height); }
+}
+
+let last = performance.now();
+function loop(now) { const dt = Math.min(0.033, (now - last) / 1000); last = now; update(dt); draw(); requestAnimationFrame(loop); }
+renderSlots(); requestAnimationFrame(loop);
+</script>
+</body>
+</html>
